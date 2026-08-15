@@ -2,6 +2,16 @@
 
 All notable changes to `sirius-helpers` will be documented in this file.
 
+## 1.3.0 - 2026-08-16
+
+- Add support for Laravel 11, 12 and 13
+- Add support for PHP 8.2, 8.3, 8.4 and 8.5
+- Make libphonenumber-for-php dependency as optional
+- Refactor some of the helpers
+- ArrayHelpers:
+    - Make it iterable
+    - Rename toArray() to toArr() and fixed it to returns Laravel's Arr
+
 ## 1.2.0 - 2026-05-16
 
 - Implement rector and peck configuration for code consistency

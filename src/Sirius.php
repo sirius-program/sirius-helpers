@@ -29,7 +29,9 @@ class Sirius implements \Stringable
 
     public function array(?array $array = null): ArrayHelpers
     {
-        return new ArrayHelpers($array ?? $this->data);
+        $array ??= is_array($this->data) ? $this->data : [];
+
+        return new ArrayHelpers($array);
     }
 
     public function dateTime(string|int|\DateTime|Carbon|null $datetime = null): DateTimeHelpers

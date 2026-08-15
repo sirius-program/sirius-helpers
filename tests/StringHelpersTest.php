@@ -2,8 +2,11 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Stringable;
 use SiriusProgram\SiriusHelpers\Sirius;
+use Symfony\Component\Process\Process;
 
 it('can encrypt', function (): void {
     $sirius = new Sirius;
@@ -28,6 +31,10 @@ it('can decrypt', function (): void {
     expect($string)
         ->toBe('text you want to encrypt @ 123');
 });
+
+it('rejects a value that cannot be decrypted', function (): void {
+    (new Sirius)->string('not-valid-ciphertext')->decrypt(salt: 'sirius');
+})->throws(InvalidArgumentException::class, 'The given string could not be decrypted.');
 
 it('can make url-safe string', function (): void {
     $sirius = new Sirius;
@@ -88,6 +95,8 @@ it('can check is the given string is part of phone number', function (): void {
         ->string('abc')
         ->isPartOfPhoneNumber();
 
+    expect($string)->toBeFalse();
+
     $string = $sirius
         ->string('+-')
         ->isPartOfPhoneNumber();
@@ -132,6 +141,41 @@ it('can convert string to readable phone number', function (): void {
         ->toBe('0577-77-1917');
 });
 
+it('rejects an invalid phone number', function (): void {
+    (new Sirius)->string('123')->toPhoneNumber();
+})->throws(InvalidArgumentException::class, 'Invalid phone number.');
+
+it('explains how to install the optional phone number package when it is unavailable', function (string $method): void {
+    $code = <<<'PHP'
+require $argv[1];
+
+try {
+    (new \SiriusProgram\SiriusHelpers\StringHelpers('081234567890'))->{$argv[2]}();
+} catch (\LogicException $exception) {
+    fwrite(STDOUT, $exception->getMessage());
+
+    exit(0);
+}
+
+exit(1);
+PHP;
+
+    $process = new Process([
+        PHP_BINARY,
+        '-r',
+        $code,
+        dirname(__DIR__) . '/src/StringHelpers.php',
+        $method,
+    ]);
+
+    $process->mustRun();
+
+    expect($process->getOutput())
+        ->toContain('giggsey/libphonenumber-for-php')
+        ->toContain('composer require giggsey/libphonenumber-for-php')
+        ->toContain($method . '()');
+})->with(['toPhoneNumber', 'sanitizePhoneNumber']);
+
 it('can sanitize phone number', function (): void {
     $sirius = new Sirius;
 
@@ -150,6 +194,20 @@ it('can sanitize phone number', function (): void {
 
     expect($string)
         ->toBe('081234567890');
+});
+
+it('can sanitize an invalid but recoverable phone number through the fallback', function (): void {
+    Cache::forget('country-detail-ID');
+    Http::fake([
+        'restcountries.com/*' => Http::response([[
+            'cca2' => 'ID',
+            'name' => ['common' => 'Indonesia'],
+            'idd'  => ['root' => '+6', 'suffixes' => ['2']],
+        ]]),
+    ]);
+
+    expect((new Sirius)->string('(0812) 34')->sanitizePhoneNumber()->get())->toBe('+6281234')
+        ->and((new Sirius)->string('(0812) 34')->sanitizePhoneNumber(zeroPrefix: true)->get())->toBe('081234');
 });
 
 it("can convert string into it's initials", function (): void {
@@ -172,6 +230,8 @@ it("can convert string into it's initials", function (): void {
 
     expect($string)
         ->toBe('SHBSP');
+
+    expect($sirius->string('   ')->toInitials()->get())->toBe('  ');
 });
 
 it("can be coverted into laravel's stringable instance", function (): void {

@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
 use SiriusProgram\SiriusHelpers\Sirius;
 
 it('can calculate distance in meters', function (): void {
@@ -37,7 +39,25 @@ it('can set null if blank', function (): void {
 });
 
 it('can can get a country detail', function (): void {
+    Cache::forget('country-detail-ID');
+    Http::fake([
+        'restcountries.com/*' => Http::response([[
+            'cca2' => 'ID',
+            'name' => ['common' => 'Indonesia'],
+            'idd'  => ['root' => '+6', 'suffixes' => ['2']],
+        ]]),
+    ]);
+
     $detail = Sirius::getCountryDetail('ID');
 
     expect($detail)->toBe(['code' => 'ID', 'name' => 'Indonesia', 'dailingCode' => '+62']);
+
+    Http::assertSentCount(1);
 });
+
+it('throws when country detail cannot be retrieved', function (): void {
+    Cache::forget('country-detail-XX');
+    Http::fake(['restcountries.com/*' => Http::response([], 404)]);
+
+    Sirius::getCountryDetail('XX');
+})->throws(Exception::class, 'failed to get the country detail');

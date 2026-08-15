@@ -4,9 +4,15 @@ declare(strict_types=1);
 
 namespace SiriusProgram\SiriusHelpers;
 
-use Arr;
+use ArrayIterator;
+use Illuminate\Support\Arr;
+use IteratorAggregate;
+use Traversable;
 
-class ArrayHelpers
+/**
+ * @implements IteratorAggregate<array-key, mixed>
+ */
+class ArrayHelpers implements IteratorAggregate
 {
     private readonly array $originalArray;
 
@@ -25,18 +31,29 @@ class ArrayHelpers
         return $this->originalArray;
     }
 
-    public function toArray(): static
+    public function toArr(): array
     {
-        $this->array = Arr::toArray($this->array);
-
-        return $this;
+        return Arr::wrap($this->array);
     }
 
     public function sortKeyByListOf(array $keys): static
     {
-        $this->array = collect($this->array)->sortKeysUsing(fn ($a, $b): int => array_search($a, $keys, true) <=> array_search($b, $keys, true))->toArray();
+        $sortedArray = [];
+
+        foreach ($keys as $key) {
+            if (array_key_exists($key, $this->array)) {
+                $sortedArray[$key] = $this->array[$key];
+            }
+        }
+
+        $this->array = $sortedArray;
 
         return $this;
+    }
+
+    public function getIterator(): Traversable
+    {
+        return new ArrayIterator($this->array);
     }
 
     public function dump(): static

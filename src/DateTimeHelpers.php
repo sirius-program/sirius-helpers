@@ -55,32 +55,43 @@ class DateTimeHelpers implements \Stringable
 
     public function toDateTime(string $fromFormat = 'Y-m-d H:i:s'): static
     {
-        $this->dateTime = \DateTime::createFromFormat($fromFormat, $this->dateTime);
+        $dateTime = \DateTime::createFromFormat($fromFormat, $this->dateTimeInput());
+        $errors = \DateTime::getLastErrors();
 
-        if ($this->dateTime === 0) {
+        if ($dateTime === false || (is_array($errors) && ($errors['warning_count'] > 0 || $errors['error_count'] > 0))) {
             throw new \InvalidArgumentException('Invalid date format.', 500);
         }
+
+        $this->dateTime = $dateTime;
 
         return $this;
     }
 
     public function toCarbon(string $fromFormat = 'Y-m-d H:i:s'): static
     {
-        $this->dateTime = Carbon::createFromFormat($fromFormat, $this->dateTime);
+        try {
+            $dateTime = Carbon::createFromFormat($fromFormat, $this->dateTimeInput());
+        } catch (\Throwable $throwable) {
+            throw new \InvalidArgumentException('Invalid date format.', 500, $throwable);
+        }
 
-        if ($this->dateTime === 0) {
+        $errors = Carbon::getLastErrors();
+
+        if (is_array($errors) && ($errors['warning_count'] > 0 || $errors['error_count'] > 0)) {
             throw new \InvalidArgumentException('Invalid date format.', 500);
         }
+
+        $this->dateTime = $dateTime;
 
         return $this;
     }
 
     public function format(string $format = 'Y-m-d H:i:s'): static
     {
-        if ($this->dateTime instanceof \DateTime) {
-            $this->dateTime = $this->dateTime->format($format);
-        } elseif ($this->dateTime instanceof Carbon) {
+        if ($this->dateTime instanceof Carbon) {
             $this->dateTime = $this->dateTime->translatedFormat($format);
+        } elseif ($this->dateTime instanceof \DateTime) {
+            $this->dateTime = $this->dateTime->format($format);
         } else {
             throw new \Exception(sprintf('Cannot format instance of %s.', gettype($this->dateTime)), 500);
         }
@@ -133,15 +144,15 @@ class DateTimeHelpers implements \Stringable
 
     private function transform(string $fetchFunction, string $dateTimeFormat, string $fetcherFormat): static
     {
-        if ($this->dateTime instanceof \DateTime) {
-            $this->dateTime = $this->dateTime->format($dateTimeFormat);
-        } elseif ($this->dateTime instanceof Carbon) {
+        if ($this->dateTime instanceof Carbon) {
             $this->dateTime = $this->dateTime->translatedFormat($dateTimeFormat);
+        } elseif ($this->dateTime instanceof \DateTime) {
+            $this->dateTime = $this->dateTime->format($dateTimeFormat);
         } elseif (is_numeric($this->dateTime)) {
             $this->dateTime = self::{$fetchFunction}(format: $fetcherFormat)[(int) $this->dateTime];
         } else {
             $format = 'Y-m-d';
-            if (str_contains(' ', $this->dateTime)) {
+            if (str_contains($this->dateTime, ' ')) {
                 $format = 'Y-m-d H:i:s';
             }
 
@@ -150,6 +161,15 @@ class DateTimeHelpers implements \Stringable
         }
 
         return $this;
+    }
+
+    private function dateTimeInput(): string
+    {
+        if (!is_string($this->dateTime) && !is_int($this->dateTime)) {
+            throw new \InvalidArgumentException('Invalid date format.', 500);
+        }
+
+        return (string) $this->dateTime;
     }
 
     // Static
@@ -166,7 +186,7 @@ class DateTimeHelpers implements \Stringable
 
         $locale = config('app.locale');
 
-        $formatter = new \IntlDateFormatter($locale, \IntlDateFormatter::FULL, \IntlDateFormatter::NONE);
+        $formatter ??= new \IntlDateFormatter($locale, \IntlDateFormatter::FULL, \IntlDateFormatter::NONE);
 
         $formatter->setPattern($format);
 
@@ -187,12 +207,12 @@ class DateTimeHelpers implements \Stringable
         }
 
         if (!in_array($format, ['E', 'EE', 'EEE', 'EEEE', 'EEEEE'], true)) {
-            throw new \InvalidArgumentException('Invalid format, accepted format: E, EE, EEE, EEEE or EEEEEE.', 500);
+            throw new \InvalidArgumentException('Invalid format, accepted format: E, EE, EEE, EEEE, or EEEEE.', 500);
         }
 
         $locale = config('app.locale');
 
-        $formatter = new \IntlDateFormatter($locale, \IntlDateFormatter::FULL, \IntlDateFormatter::NONE);
+        $formatter ??= new \IntlDateFormatter($locale, \IntlDateFormatter::FULL, \IntlDateFormatter::NONE);
 
         $formatter->setPattern($format);
 

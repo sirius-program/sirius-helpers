@@ -17,6 +17,10 @@ it("can be converted into php's datetime instance", function (): void {
         ->toBeInstanceOf(DateTime::class);
 });
 
+it('rejects an invalid php datetime value', function (): void {
+    (new Sirius)->dateTime('not-a-date')->toDateTime();
+})->throws(InvalidArgumentException::class, 'Invalid date format.');
+
 it("can be converted into nesbot's carbon instance", function (): void {
     $sirius = new Sirius;
 
@@ -27,6 +31,10 @@ it("can be converted into nesbot's carbon instance", function (): void {
     expect($datetime)
         ->toBeInstanceOf(Carbon::class);
 });
+
+it('rejects an invalid carbon datetime value', function (): void {
+    (new Sirius)->dateTime('2024-99-99')->toCarbon('Y-m-d');
+})->throws(InvalidArgumentException::class, 'Invalid date format.');
 
 it('can be formatted', function (): void {
     $sirius = new Sirius;
@@ -72,6 +80,12 @@ it('can be converted into long month', function (): void {
 
     expect($datetime)
         ->toBe('April');
+
+    $datetime = $sirius->dateTime('2024-05-01 12:30:45')
+        ->toLongMonth()
+        ->get();
+
+    expect($datetime)->toBe('May');
 });
 
 it('can be converted into short month', function (): void {
@@ -218,7 +232,15 @@ it('can retrieve list on months', function (): void {
             11 => 'Nov',
             12 => 'Dec',
         ]);
+
+    $indonesianFormatter = new IntlDateFormatter('id_ID', IntlDateFormatter::FULL, IntlDateFormatter::NONE);
+
+    expect(DateTimeHelpers::getAllMonths($indonesianFormatter)[1])->toBe('Januari');
 });
+
+it('rejects an invalid month format', function (): void {
+    DateTimeHelpers::getAllMonths(format: 'invalid');
+})->throws(InvalidArgumentException::class);
 
 it('can retrieve list on days', function (): void {
     $days = DateTimeHelpers::getAllDays();
@@ -252,4 +274,12 @@ it('can retrieve list on days', function (): void {
             6 => 'Sat',
             7 => 'Sun',
         ]);
+
+    $indonesianFormatter = new IntlDateFormatter('id_ID', IntlDateFormatter::FULL, IntlDateFormatter::NONE);
+
+    expect(DateTimeHelpers::getAllDays($indonesianFormatter, startingDay: DateTimeHelpers::START_WITH_MONDAY)[1])->toBe('Senin');
 });
+
+it('rejects an invalid day format', function (): void {
+    DateTimeHelpers::getAllDays(format: 'invalid');
+})->throws(InvalidArgumentException::class);

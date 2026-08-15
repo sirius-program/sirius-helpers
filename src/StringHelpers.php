@@ -67,9 +67,16 @@ class StringHelpers implements \Stringable
         $key = substr(hash('sha256', (string) $salt, true), 0, 32);
         $iv = chr(0x0) . chr(0x0) . chr(0x0) . chr(0x0) . chr(0x0) . chr(0x0) . chr(0x0) . chr(0x0) . chr(0x0) . chr(0x0) . chr(0x0) . chr(0x0) . chr(0x0) . chr(0x0) . chr(0x0) . chr(0x0);
 
-        $decrypted = openssl_decrypt(base64_decode($this->string), $method, $key, OPENSSL_RAW_DATA, $iv);
+        $encrypted = base64_decode($this->string, true);
+        $decrypted = $encrypted === false ? false : openssl_decrypt($encrypted, $method, $key, OPENSSL_RAW_DATA, $iv);
+
         if (in_array($decrypted, ['', '0', false], true)) {
-            $decrypted = openssl_decrypt(base64_decode($this->urlUnsafe()->string), $method, $key, OPENSSL_RAW_DATA, $iv);
+            $encrypted = base64_decode(strtr($this->string, '._-', '+/='), true);
+            $decrypted = $encrypted === false ? false : openssl_decrypt($encrypted, $method, $key, OPENSSL_RAW_DATA, $iv);
+        }
+
+        if ($decrypted === false) {
+            throw new \InvalidArgumentException('The given string could not be decrypted.', 500);
         }
 
         $this->string = $decrypted;
@@ -100,6 +107,8 @@ class StringHelpers implements \Stringable
 
     public function toPhoneNumber(bool $zeroPrefix = false, ?string $countryCode = null): static
     {
+        $this->ensureLibPhoneNumberIsInstalled(__FUNCTION__);
+
         $formatter = PhoneNumberUtil::getInstance();
 
         $countryCode ??= config('sirius-helpers.country_code');
@@ -117,33 +126,48 @@ class StringHelpers implements \Stringable
 
     public function sanitizePhoneNumber(bool $zeroPrefix = false, ?string $countryCode = null): static
     {
+        $this->ensureLibPhoneNumberIsInstalled(__FUNCTION__);
+
         $countryCode ??= config('sirius-helpers.country_code');
 
         try {
             if (empty($this->phoneNumber)) {
                 $formatter = PhoneNumberUtil::getInstance();
                 $this->phoneNumber = $formatter->parse($this->string, $countryCode);
+
+                if (!$formatter->isValidNumber($this->phoneNumber)) {
+                    throw new \InvalidArgumentException('Invalid phone number.', 500);
+                }
             }
 
             $this->string = $this->phoneNumber->getNationalNumber();
             $this->string = $zeroPrefix ? ('0' . $this->string) : ('+' . $this->phoneNumber->getCountryCode() . $this->string);
         } catch (\Throwable) {
-            $dailingCode = Sirius::getCountryDetail($countryCode)['dailingCode'];
+            $dailingCode = ltrim((string) Sirius::getCountryDetail($countryCode)['dailingCode'], '+');
+            $digits = preg_replace('/\D+/', '', $this->string) ?? '';
 
-            $this->string = str($this->string)->remove('(')->remove(')')->remove('-')->remove(' ')->toString();
-
-            if (str_starts_with($this->string, 0)) {
-                $this->string = substr($this->string, 0, 1);
+            if (str_starts_with($digits, '0')) {
+                $digits = substr($digits, 1);
             }
 
-            if (str_starts_with($this->string, (string) $dailingCode)) {
-                $this->string = str_replace($dailingCode, '', $this->string);
+            if (str_starts_with($digits, $dailingCode)) {
+                $digits = substr($digits, strlen($dailingCode));
             }
 
-            $this->string = $zeroPrefix ? 0 . $this->string : $dailingCode . $this->string;
+            $this->string = ($zeroPrefix ? '0' : '+' . $dailingCode) . $digits;
         }
 
         return $this;
+    }
+
+    private function ensureLibPhoneNumberIsInstalled(string $method): void
+    {
+        if (!class_exists(PhoneNumberUtil::class)) {
+            throw new \LogicException(sprintf(
+                'The giggsey/libphonenumber-for-php package is required to use %s(). Install it with "composer require giggsey/libphonenumber-for-php".',
+                $method,
+            ));
+        }
     }
 
     /**
@@ -151,7 +175,7 @@ class StringHelpers implements \Stringable
      */
     public function toInitials(int $length = 2): static
     {
-        $words = explode(' ', $this->string, $length > 0 ? $length : PHP_INT_MAX);
+        $words = preg_split('/\s+/', trim($this->string), $length > 0 ? $length : -1, PREG_SPLIT_NO_EMPTY) ?: [];
 
         $initials = '';
 

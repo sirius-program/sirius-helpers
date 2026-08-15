@@ -7,6 +7,8 @@
 
 This helper contain a lot of functions that can help you to build your apps.
 
+Supported versions are PHP 8.2 through 8.5 and Laravel 11, 12, and 13.
+
 ## Installation
 
 You can install the package via composer:
@@ -72,7 +74,7 @@ php artisan about
 
 There is one line like this you can see under the `Environment` group:
 ```bash
-SiriusHelpers Version ................................................................ 1.2.0
+SiriusHelpers Version ................................................................ 1.3.0
 ```
 
 ## Changelog
@@ -175,6 +177,12 @@ Code above will return `false`
 
 This method will takes any phone number string, parses it, validates it, and formats it into more readable phone number style format. The default format will use a plus with country calling code prefix based on country code you set on the second parameter, or if it's null it will use the country code on your config in the `sirius-helper.country_code`. If you want the formatted string prefixed with zero, set the `$zeroPrefix` parameter to `true`. This method relying on package [libphonenumber](https://github.com/googlei18n/libphonenumber) under the hood.
 
+The phone-number package is optional. Install it before using this method:
+
+```bash
+composer require giggsey/libphonenumber-for-php
+```
+
 ```php
 echo sirius()->string('+628123456789')->toPhoneNumber();
 ```
@@ -184,6 +192,12 @@ Code above will echo the readable phone number text: `+62 812-3456-789`
 ## sanitizePhoneNumber(bool $zeroPrefix = false, ?string $countryCode = null)
 
 This method will takes any phone number string, sanitizes it, so you will get the 'only number' text from the text you provide.
+
+This method also requires the optional phone-number package:
+
+```bash
+composer require giggsey/libphonenumber-for-php
+```
 
 ```php
 echo sirius()->string('+62 812-3456-789')->sanitizePhoneNumber(zeroPrefix: true);
@@ -542,8 +556,10 @@ $helper = new ArrayHelpers();
 sArray();
 ```
 
-There is currently only 1 method you can use to manipulate array:
-`sortKeyByListOf`.
+There are currently 2 methods you can use to work with arrays:
+`sortKeyByListOf` and `toArr`.
+
+`ArrayHelpers` is iterable, so its current value can be passed directly to `foreach`.
 
 ## sortKeyByListOf(array $listOfKeys = [])
 
@@ -554,6 +570,22 @@ echo sirius()->array(["a" => 1, "b" => 2, "c" => 3])->sortKeyByListOf(["b", "a",
 ```
 
 Code above will echo sorted array: `['b' => 2, 'a' => 1, 'c' => 3]`
+
+## toArr(): array
+
+This method returns the helper's current value as an array using Laravel's `Arr::wrap()`.
+
+```php
+$array = sirius()->array(["a" => 1, "b" => 2])->toArr();
+```
+
+You can also iterate over the transformed helper directly:
+
+```php
+foreach (sirius()->array(["a" => 1, "b" => 2])->sortKeyByListOf(["b", "a"]) as $key => $value) {
+    // $key and $value use the current transformed result.
+}
+```
 
 ## Method Chaining
 
